@@ -180,6 +180,12 @@ jobs:
             "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main/rtlwifi/rtl8192eu_nic.bin" || true
           ls -lh fw/rtlwifi/
 
+      - name: Collect wireless & BT kernel modules
+        run: |
+          mkdir -p modules
+          find gki-src/out/dist -name "*.ko" -exec cp -f {} modules/ \; || true
+          ls -lh modules/ | head -n 50
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -188,7 +194,7 @@ jobs:
             ${{ inputs.kernel_name }}.zip
             gki-src/out/dist/Image
             gki-src/out/dist/boot.img
-            gki-src/out/dist/*.ko
             gki-src/out/dist/gki_defconfig
+            modules/*.ko
             fw/rtlwifi/rtl8192eu_nic.bin
           if-no-files-found: warn
