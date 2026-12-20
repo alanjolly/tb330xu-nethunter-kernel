@@ -1,0 +1,159 @@
+name: Build TB330XU NetHunter GKI 6.6 Kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: 'Android GKI manifest branch'
+        required: true
+        default: 'common-android15-6.6'
+        type: string
+      apply_injection_patch:
+        description: 'Attempt applying mac80211 monitor/injection patch if clean'
+        required: false
+        default: true
+        type: boolean
+      kernel_name:
+        description: 'Output AnyKernel3 zip prefix'
+        required: false
+        default: 'TB330XU-NetHunter-android15-6.6'
+        type: string
+
+jobs:
+  build-gki:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout builder repo
+        uses: actions/checkout@v4
+
+      - name: Maximize runner disk space
+        uses: easimon/maximize-build-space@master
+        with:
+          root-reserve-mb: 4096
+          swap-size-mb: 4096
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex git libelf-dev \
+            libssl-dev libxml2-utils lz4 python3 rsync schedtool \
+            xsltproc zlib1g-dev zip unzip
+
+      - name: Install repo tool
+        run: |
+          sudo curl -sSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
+          sudo chmod +x /usr/local/bin/repo
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Sync Android 15 GKI 6.6 kernel manifest
+        run: |
+          mkdir -p gki-src
+          cd gki-src
+          repo init -u https://android.googlesource.com/kernel/manifest -b "${{ inputs.kernel_branch }}" --depth=1
+          repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle
+
+      - name: Apply NetHunter config fragment (and optional mac80211 patch)
+        run: |
+          CONFIG_DIR="gki-src/common/arch/arm64/configs"
+          GKI_CFG="$CONFIG_DIR/gki_defconfig"
+          if [ ! -f "$GKI_CFG" ]; then
+            echo "ERROR: $GKI_CFG not found"
+            exit 1
+          fi
+          echo "Applying nethunter.fragment cleanly..."
+          # Remove conflicting '# CONFIG_X is not set' entries before appending overrides
+          while IFS= read -r line; do
+            case "$line" in
+              CONFIG_*=*)
+                key="${line%%=*}"
+                sed -i "/^# ${key} is not set$/d; /^${key}=/d" "$GKI_CFG"
+                ;;
+            esac
+          done < nethunter.fragment
+          echo "" >> "$GKI_CFG"
+          cat nethunter.fragment >> "$GKI_CFG"
+
+          if [ "${{ inputs.apply_injection_patch }}" = "true" ]; then
+            curl -sSL -o /tmp/mac80211_inj.patch \
+              "https://gitlab.com/kalilinux/nethunter/build-scripts/kali-nethunter-kernel/-/raw/main/patches/4.19/add-wifi-injection-4.14.patch" || true
+            if [ -s /tmp/mac80211_inj.patch ]; then
+              if git -C gki-src/common apply --check /tmp/mac80211_inj.patch 2>/dev/null; then
+                git -C gki-src/common apply /tmp/mac80211_inj.patch
+                echo "Applied mac80211 injection patch cleanly."
+              else
+                echo "WARN: Legacy injection patch did not apply cleanly to 6.6 (skipping; modern drivers work natively in nl80211 monitor mode)."
+              fi
+            fi
+          fi
+
+      - name: Build GKI kernel with Kleaf (Bazel)
+        working-directory: gki-src
+        run: |
+          # Relax KMI strict checks so custom wireless/IPC symbols compile cleanly
+          if [ -f common/BUILD.bazel ]; then
+            sed -i 's/"kmi_symbol_list_strict_mode": True/"kmi_symbol_list_strict_mode": False/g' common/BUILD.bazel || true
+            sed -i 's/kmi_symbol_list_strict_mode = True/kmi_symbol_list_strict_mode = False/g' common/BUILD.bazel || true
+          fi
+          tools/bazel run --notrim //common:kernel_aarch64_dist -- --dist_dir=out/dist
+
+      - name: Package AnyKernel3 flashable zip
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
+          cp gki-src/out/dist/Image AnyKernel3/
+
+          cat > AnyKernel3/anykernel.sh << 'EOF'
+          ### AnyKernel3 Ramdisk Mod Script
+          properties() { '
+          kernel.string=NetHunter GKI android15-6.6 for Lenovo TB330XU
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=TB330XU
+          device.name2=TB330FU
+          supported.versions=15
+          '; }
+
+          block=/dev/block/by-name/boot;
+          is_slot_device=1;
+          ramdisk_compression=auto;
+          patch_vbmeta_flag=auto;
+
+          . tools/ak3-core.sh;
+
+          split_boot;
+          flash_boot;
+          EOF
+
+          cd AnyKernel3
+          zip -r9 "../${{ inputs.kernel_name }}.zip" *
+
+      - name: Fetch Realtek RTL8192EU firmware (0bda:818b)
+        run: |
+          mkdir -p fw/rtlwifi
+          curl -fsSL -o fw/rtlwifi/rtl8192eu_nic.bin \
+            "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main/rtlwifi/rtl8192eu_nic.bin" || true
+          ls -lh fw/rtlwifi/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.kernel_name }}
+          path: |
+            ${{ inputs.kernel_name }}.zip
+            gki-src/out/dist/Image
+            gki-src/out/dist/boot.img
+            gki-src/out/dist/*.ko
+            gki-src/out/dist/gki_defconfig
+            fw/rtlwifi/rtl8192eu_nic.bin
+          if-no-files-found: warn
