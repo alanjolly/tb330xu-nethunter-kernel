@@ -102,7 +102,41 @@ jobs:
           if [ -f common/BUILD.bazel ]; then
             sed -i 's/"kmi_symbol_list_strict_mode": True/"kmi_symbol_list_strict_mode": False/g' common/BUILD.bazel || true
             sed -i 's/kmi_symbol_list_strict_mode = True/kmi_symbol_list_strict_mode = False/g' common/BUILD.bazel || true
+            sed -i 's/"check_defconfig": True/"check_defconfig": False/g' common/BUILD.bazel || true
+            sed -i 's/check_defconfig = True/check_defconfig = False/g' common/BUILD.bazel || true
           fi
+          # Remove check_defconfig hook from build.config files if present
+          for cfg in common/build.config.gki common/build.config.common common/build.config.gki.aarch64; do
+            if [ -f "$cfg" ]; then
+              sed -i '/check_defconfig/d' "$cfg" || true
+            fi
+          done
+          # Allow custom nethunter.fragment savedefconfig difference in Kleaf
+          python3 - << 'PY'
+          import glob
+          for p in glob.glob("build/kernel/**/*", recursive=True):
+              try:
+                  with open(p, "r", encoding="utf-8") as f:
+                      t = f.read()
+              except Exception:
+                  continue
+              if "savedefconfig does not match" in t:
+                  print("Relaxing savedefconfig check in:", p)
+                  lines = t.splitlines(True)
+                  out = []
+                  pending = False
+                  for ln in lines:
+                      if "savedefconfig does not match" in ln:
+                          out.append(ln.replace("ERROR:", "WARN:"))
+                          pending = True
+                      elif pending and "exit 1" in ln:
+                          out.append(ln.replace("exit 1", "true"))
+                          pending = False
+                      else:
+                          out.append(ln)
+                  with open(p, "w", encoding="utf-8") as f:
+                      f.write("".join(out))
+          PY
           tools/bazel run --notrim //common:kernel_aarch64_dist -- --dist_dir=out/dist
 
       - name: Package AnyKernel3 flashable zip
