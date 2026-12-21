@@ -137,6 +137,62 @@ jobs:
                   with open(p, "w", encoding="utf-8") as f:
                       f.write("".join(out))
           PY
+          # Register newly built NetHunter wireless & BT .ko modules in module_outs
+          python3 - << 'PY'
+          extra_mods = [
+              "drivers/bluetooth/btintel.ko",
+              "drivers/bluetooth/btrtl.ko",
+              "drivers/bluetooth/btusb.ko",
+              "drivers/misc/eeprom/eeprom_93cx6.ko",
+              "drivers/net/wireless/ath/ath.ko",
+              "drivers/net/wireless/ath/ath9k/ath9k_common.ko",
+              "drivers/net/wireless/ath/ath9k/ath9k_htc.ko",
+              "drivers/net/wireless/ath/ath9k/ath9k_hw.ko",
+              "drivers/net/wireless/mediatek/mt76/mt76-usb.ko",
+              "drivers/net/wireless/mediatek/mt76/mt76.ko",
+              "drivers/net/wireless/mediatek/mt76/mt76x0/mt76x0-common.ko",
+              "drivers/net/wireless/mediatek/mt76/mt76x0/mt76x0u.ko",
+              "drivers/net/wireless/mediatek/mt76/mt76x02-lib.ko",
+              "drivers/net/wireless/mediatek/mt76/mt76x02-usb.ko",
+              "drivers/net/wireless/mediatek/mt76/mt76x2/mt76x2-common.ko",
+              "drivers/net/wireless/mediatek/mt76/mt76x2/mt76x2u.ko",
+              "drivers/net/wireless/mediatek/mt7601u/mt7601u.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
+              "drivers/net/wireless/realtek/rtl818x/rtl8187/rtl8187.ko",
+              "drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.ko",
+              "net/mac80211/mac80211.ko",
+              "net/wireless/cfg80211.ko",
+          ]
+          patched = False
+          for target, marker in [
+              ("common/modules.bzl", "COMMON_GKI_MODULES_LIST = ["),
+              ("common/BUILD.bazel", "module_outs = ["),
+          ]:
+              try:
+                  with open(target, "r", encoding="utf-8") as f:
+                      txt = f.read()
+              except FileNotFoundError:
+                  continue
+              if marker in txt:
+                  to_add = [m for m in extra_mods if f'"{m}"' not in txt]
+                  if to_add:
+                      ins = marker + "\n" + "".join(f'    "{m}",\n' for m in to_add)
+                      txt = txt.replace(marker, ins, 1)
+                      with open(target, "w", encoding="utf-8") as f:
+                          f.write(txt)
+                      print(f"Added {len(to_add)} modules to {target} ({marker})")
+                      patched = True
+                      break
+                  else:
+                      print(f"All modules already present in {target}")
+                      patched = True
+                      break
+          if not patched:
+              raise SystemExit("ERROR: Could not find COMMON_GKI_MODULES_LIST or module_outs to patch!")
+          PY
           tools/bazel run --notrim //common:kernel_aarch64_dist -- --dist_dir=out/dist
 
       - name: Package AnyKernel3 flashable zip
