@@ -1,18 +1,15 @@
-# ABI-preserving USB Wi-Fi & Bluetooth module fragment for Lenovo TB330XU
+# Exact stock-ABI USB Wi-Fi & Bluetooth module fragment for Lenovo TB330XU
 # Stock kernel: 6.6.118-android15-8-gf9c84f40b6ba-ab14657223-4k
-# Intentionally omits SYSVIPC / POSIX_MQUEUE so structs & Module.symvers CRCs
-# stay 100% compatible with the untouched stock boot_a.img.
+# Stock vendor_dlkm cfg80211.ko & mac80211.ko do NOT enable WEXT or MAC80211_LEDS,
+# so both are intentionally omitted here to match stock symbol CRCs byte-for-byte.
+# Modern tools (iw, airmon-ng, airodump-ng, tcpdump, hcxdumptool) use nl80211 natively.
 
-# Wireless LAN stack (kept as =m matching stock system_dlkm/vendor_dlkm)
+# Wireless LAN stack (exact stock module layout, no WEXT, no MAC80211_LEDS)
 CONFIG_NETDEVICES=y
 CONFIG_WIRELESS=y
-CONFIG_WIRELESS_EXT=y
-CONFIG_WEXT_PRIV=y
 CONFIG_RFKILL=m
 CONFIG_CFG80211=m
-CONFIG_CFG80211_WEXT=y
 CONFIG_MAC80211=m
-CONFIG_MAC80211_LEDS=y
 CONFIG_MAC80211_RC_MINSTREL=y
 
 # External USB Wi-Fi adapters (loadable .ko modules)
@@ -38,7 +35,7 @@ CONFIG_MT7601U=m
 CONFIG_MT76x0U=m
 CONFIG_MT76x2U=m
 
-# External USB Bluetooth adapters (kept as =m matching stock btbcm.ko)
+# External USB Bluetooth adapters
 CONFIG_BT=m
 CONFIG_BT_HCIBTUSB=m
 CONFIG_BT_HCIBTUSB_AUTOSUSPEND=y
