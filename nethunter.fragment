@@ -1,14 +1,9 @@
-# NetHunter GKI 6.6 Kernel Config Fragment for Lenovo TB330XU (android15-6.6)
-# Stock tablet keeps libarc4.ko, rfkill.ko, btbcm.ko in system_dlkm and
-# cfg80211.ko, mac80211.ko in vendor_dlkm, so wireless/BT drivers MUST be
-# built as modules (=m) to avoid conflicting with stock GKI modules.
+# ABI-preserving USB Wi-Fi & Bluetooth module fragment for Lenovo TB330XU
+# Stock kernel: 6.6.118-android15-8-gf9c84f40b6ba-ab14657223-4k
+# Intentionally omits SYSVIPC / POSIX_MQUEUE so structs & Module.symvers CRCs
+# stay 100% compatible with the untouched stock boot_a.img.
 
-# IPC & POSIX queues (needed by some Kali desktop/DB tools)
-CONFIG_SYSVIPC=y
-CONFIG_SYSVIPC_SYSCTL=y
-CONFIG_POSIX_MQUEUE=y
-
-# Wireless LAN stack (modules =m to preserve stock GKI module layout)
+# Wireless LAN stack (kept as =m matching stock system_dlkm/vendor_dlkm)
 CONFIG_NETDEVICES=y
 CONFIG_WIRELESS=y
 CONFIG_WIRELESS_EXT=y
@@ -20,7 +15,7 @@ CONFIG_MAC80211=m
 CONFIG_MAC80211_LEDS=y
 CONFIG_MAC80211_RC_MINSTREL=y
 
-# External USB Wi-Fi adapters (modules =m)
+# External USB Wi-Fi adapters (loadable .ko modules)
 CONFIG_WLAN=y
 CONFIG_WLAN_VENDOR_ATH=y
 CONFIG_ATH9K_HTC=m
@@ -43,17 +38,7 @@ CONFIG_MT7601U=m
 CONFIG_MT76x0U=m
 CONFIG_MT76x2U=m
 
-# External USB Bluetooth adapters (module =m so btbcm.ko stays intact)
+# External USB Bluetooth adapters (kept as =m matching stock btbcm.ko)
 CONFIG_BT=m
 CONFIG_BT_HCIBTUSB=m
 CONFIG_BT_HCIBTUSB_AUTOSUSPEND=y
-
-# Core NetHunter USB gadget / VPN features (already enabled on stock)
-CONFIG_USB_CONFIGFS_F_HID=y
-CONFIG_USB_F_HID=y
-CONFIG_USB_CONFIGFS_ECM=y
-CONFIG_USB_CONFIGFS_NCM=y
-CONFIG_USB_CONFIGFS_RNDIS=y
-CONFIG_WIREGUARD=y
-CONFIG_TUN=y
-CONFIG_OVERLAY_FS=y

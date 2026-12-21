@@ -8,15 +8,20 @@ on:
         required: true
         default: 'common-android15-6.6'
         type: string
+      kernel_commit:
+        description: 'Exact AOSP kernel/common commit SHA (stock TB330XU 6.6.118)'
+        required: false
+        default: 'f9c84f40b6ba'
+        type: string
       apply_injection_patch:
         description: 'Attempt applying mac80211 monitor/injection patch if clean'
         required: false
-        default: true
+        default: false
         type: boolean
       kernel_name:
-        description: 'Output AnyKernel3 zip prefix'
+        description: 'Output artifact name prefix'
         required: false
-        default: 'TB330XU-NetHunter-android15-6.6'
+        default: 'TB330XU-modules-6.6.118-android15-8'
         type: string
 
 jobs:
@@ -60,6 +65,12 @@ jobs:
           cd gki-src
           repo init -u https://android.googlesource.com/kernel/manifest -b "${{ inputs.kernel_branch }}" --depth=1
           repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle
+          if [ -n "${{ inputs.kernel_commit }}" ]; then
+            echo "Pinning kernel/common to exact stock commit ${{ inputs.kernel_commit }}..."
+            git -C common fetch --depth=1 origin "${{ inputs.kernel_commit }}"
+            git -C common checkout --detach "${{ inputs.kernel_commit }}"
+            git -C common log -1 --oneline
+          fi
 
       - name: Apply NetHunter config fragment (and optional mac80211 patch)
         run: |
@@ -240,6 +251,10 @@ jobs:
         run: |
           mkdir -p modules
           find gki-src/out/dist -name "*.ko" -exec cp -f {} modules/ \; || true
+          echo "=== rtl8xxxu.ko modinfo ==="
+          modinfo modules/rtl8xxxu.ko 2>&1 || true
+          echo "=== mac80211.ko modinfo ==="
+          modinfo modules/mac80211.ko 2>&1 || true
           ls -lh modules/ | head -n 50
 
       - name: Upload artifacts
@@ -247,10 +262,7 @@ jobs:
         with:
           name: ${{ inputs.kernel_name }}
           path: |
-            ${{ inputs.kernel_name }}.zip
-            gki-src/out/dist/Image
-            gki-src/out/dist/boot.img
-            gki-src/out/dist/gki_defconfig
             modules/*.ko
             fw/rtlwifi/rtl8192eu_nic.bin
+            gki-src/out/dist/gki_defconfig
           if-no-files-found: warn
