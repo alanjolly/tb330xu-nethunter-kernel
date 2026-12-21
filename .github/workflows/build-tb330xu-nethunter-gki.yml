@@ -9,9 +9,9 @@ on:
         default: 'common-android15-6.6'
         type: string
       kernel_commit:
-        description: 'Exact AOSP kernel/common commit SHA (stock TB330XU 6.6.118)'
+        description: 'Exact AOSP kernel/common full commit SHA (stock TB330XU 6.6.118)'
         required: false
-        default: 'f9c84f40b6ba'
+        default: 'f9c84f40b6ba6152b6f51daba0193c9564af4172'
         type: string
       apply_injection_patch:
         description: 'Attempt applying mac80211 monitor/injection patch if clean'
@@ -67,7 +67,7 @@ jobs:
           repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle
           if [ -n "${{ inputs.kernel_commit }}" ]; then
             echo "Pinning kernel/common to exact stock commit ${{ inputs.kernel_commit }}..."
-            git -C common fetch --depth=1 origin "${{ inputs.kernel_commit }}"
+            git -C common fetch --depth=1 https://android.googlesource.com/kernel/common "${{ inputs.kernel_commit }}"
             git -C common checkout --detach "${{ inputs.kernel_commit }}"
             git -C common log -1 --oneline
           fi
