@@ -1,15 +1,18 @@
 # Exact stock-ABI USB Wi-Fi & Bluetooth module fragment for Lenovo TB330XU
 # Stock kernel: 6.6.118-android15-8-gf9c84f40b6ba-ab14657223-4k
-# Stock vendor_dlkm cfg80211.ko & mac80211.ko do NOT enable WEXT or MAC80211_LEDS,
-# so both are intentionally omitted here to match stock symbol CRCs byte-for-byte.
-# Modern tools (iw, airmon-ng, airodump-ng, tcpdump, hcxdumptool) use nl80211 natively.
+# Matched directly against /vendor_dlkm/lib/modules/{cfg80211,mac80211}.ko:
+#   - CONFIG_NL80211_TESTMODE=y     (present in stock cfg80211.ko)
+#   - # CONFIG_MAC80211_LEDS is not set (absent in stock mac80211.ko; defaults to y!)
+#   - No WEXT                       (absent in stock cfg80211.ko)
 
-# Wireless LAN stack (exact stock module layout, no WEXT, no MAC80211_LEDS)
+# Wireless LAN stack (exact stock module layout & CRCs)
 CONFIG_NETDEVICES=y
 CONFIG_WIRELESS=y
 CONFIG_RFKILL=m
 CONFIG_CFG80211=m
+CONFIG_NL80211_TESTMODE=y
 CONFIG_MAC80211=m
+# CONFIG_MAC80211_LEDS is not set
 CONFIG_MAC80211_RC_MINSTREL=y
 
 # External USB Wi-Fi adapters (loadable .ko modules)

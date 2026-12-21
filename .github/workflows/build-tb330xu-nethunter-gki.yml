@@ -81,11 +81,16 @@ jobs:
             exit 1
           fi
           echo "Applying nethunter.fragment cleanly..."
-          # Remove conflicting '# CONFIG_X is not set' entries before appending overrides
+          # Remove conflicting '# CONFIG_X is not set' or 'CONFIG_X=' entries before appending overrides
           while IFS= read -r line; do
             case "$line" in
               CONFIG_*=*)
                 key="${line%%=*}"
+                sed -i "/^# ${key} is not set$/d; /^${key}=/d" "$GKI_CFG"
+                ;;
+              "# CONFIG_"*" is not set")
+                key="${line#\# }"
+                key="${key% is not set}"
                 sed -i "/^# ${key} is not set$/d; /^${key}=/d" "$GKI_CFG"
                 ;;
             esac
